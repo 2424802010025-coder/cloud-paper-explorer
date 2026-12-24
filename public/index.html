@@ -3,81 +3,146 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CloudScholar — Hệ thống Tra cứu & Phân tích Bài báo Khoa học trên Cloudflare Edge</title>
-  <meta name="description" content="CloudScholar Edge: Hệ thống tra cứu học thuật OpenAlex, phân tích Abstract bằng Cloudflare Workers AI, xuất trích dẫn BibTeX/IEEE và trực quan hóa đồ thị trích dẫn." />
+  <title>CloudScholar — Tra cứu &amp; Phân tích Bài báo Khoa học</title>
+  <meta name="description" content="Cổng tra cứu bài báo học thuật từ OpenAlex, hỗ trợ phân tích cấu trúc Abstract tiếng Việt, xuất trích dẫn IEEE/BibTeX và khám phá đồ thị trích dẫn." />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <!-- 1. Thanh Header & FinOps Cloud Status -->
-  <header class="top-header">
-    <div class="brand">
-      <h1>☁️ CloudScholar Edge</h1>
-      <span class="subtitle">OpenAlex + Cloudflare Workers + D1 + Workers AI</span>
-    </div>
-    <div class="finops-bar" id="finops-bar">
-      <span id="stat-cache">Cache Hit: --%</span>
-      <span id="stat-ai-budget">Ngân sách AI hôm nay: --/--</span>
-      <span id="stat-latency">Server-Timing: -- ms</span>
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="/" class="brand" aria-label="Trang chủ CloudScholar">
+        <span class="brand-mark" aria-hidden="true">CS</span>
+        <span class="brand-text">
+          <strong>CloudScholar</strong>
+          <small>Tra cứu học thuật</small>
+        </span>
+      </a>
+
+      <nav class="tab-nav" aria-label="Điều hướng chính">
+        <button type="button" class="tab-btn active" data-tab="search-tab">Tìm kiếm</button>
+        <button type="button" class="tab-btn" data-tab="bookmarks-tab">
+          Đã lưu (<span id="bookmark-count">0</span>)
+        </button>
+      </nav>
+
+      <div class="header-actions">
+        <button type="button" id="btn-open-byok" class="btn-subtle" title="Thiết lập Gemini API Key cá nhân">
+          API Key<span id="byok-indicator" class="byok-dot" hidden></span>
+        </button>
+      </div>
     </div>
   </header>
 
-  <!-- 2. Thanh điều hướng Tab chính -->
-  <nav class="tab-nav">
-    <button class="tab-btn active" data-tab="search-tab">🔍 Tìm kiếm Bài báo</button>
-    <button class="tab-btn" data-tab="bookmarks-tab">🔖 Bài báo đã lưu (<span id="bookmark-count">0</span>)</button>
-  </nav>
-
-  <!-- 3. Khung nội dung chính -->
   <main class="main-layout">
-    <!-- Cột trái (Tab 1): Bộ lọc tìm kiếm & Danh sách kết quả -->
     <section class="left-panel" id="search-tab">
-      <form id="search-form" class="search-box">
-        <input
-          type="text"
-          id="q-input"
-          placeholder="Nhập từ khóa nghiên cứu (VD: serverless computing, zero trust, ebpf)..."
-          value="serverless computing"
-          required
-        />
+      <form id="search-form" class="search-box" role="search">
+        <div class="search-input-row">
+          <input
+            type="text"
+            id="q-input"
+            placeholder="Tìm theo chủ đề, kỹ thuật hoặc từ khóa (ví dụ: serverless computing, zero trust)..."
+            value="serverless computing"
+            autocomplete="off"
+            required
+          />
+          <button type="submit" class="btn-primary">Tìm kiếm</button>
+        </div>
+
         <div class="filter-row">
-          <label>Từ năm: <input type="number" id="from-year" value="2020" min="1990" max="2026" /></label>
-          <label>Đến năm: <input type="number" id="to-year" value="2026" min="1990" max="2026" /></label>
-          <label>Trích dẫn tối thiểu: <input type="number" id="min-cites" value="5" min="0" /></label>
-          <label>Sắp xếp:
+          <label>Từ năm
+            <input type="number" id="from-year" value="2020" min="1990" max="2026" />
+          </label>
+          <label>Đến năm
+            <input type="number" id="to-year" value="2026" min="1990" max="2026" />
+          </label>
+          <label>Trích dẫn tối thiểu
+            <input type="number" id="min-cites" value="5" min="0" />
+          </label>
+          <label>Sắp xếp
             <select id="sort-select">
               <option value="relevance_score:desc">Độ liên quan</option>
-              <option value="cited_by_count:desc">Trích dẫn giảm dần</option>
+              <option value="cited_by_count:desc">Trích dẫn nhiều nhất</option>
               <option value="publication_year:desc">Mới nhất</option>
             </select>
           </label>
-          <button type="submit" class="btn-primary">Tìm kiếm</button>
         </div>
       </form>
 
-      <div id="search-meta" class="search-meta">Sẵn sàng tra cứu trên OpenAlex & D1 Cache.</div>
-      <div id="timing-pills" style="display:flex; flex-wrap:wrap; gap:0.4rem; margin:0.4rem 0 0.75rem;"></div>
+      <div id="search-meta" class="search-meta">Nhập từ khóa để bắt đầu tra cứu trên kho dữ liệu học thuật OpenAlex.</div>
+      <div id="timing-pills" class="timing-pills" hidden></div>
       <div id="results-list" class="results-list"></div>
     </section>
 
-    <!-- Cột trái (Tab 2): Danh sách Bài báo đã lưu & Xuất hàng loạt BibTeX/IEEE -->
-    <section class="left-panel" id="bookmarks-tab" style="display: none;">
+    <section class="left-panel" id="bookmarks-tab" hidden>
       <div class="bookmark-toolbar">
-        <strong>🔖 Danh sách bài báo đã lưu</strong>
+        <strong>Danh sách bài báo đã lưu</strong>
         <div class="action-row">
-          <button type="button" id="btn-export-all-ieee" class="btn-outline">📋 Copy toàn bộ IEEE</button>
-          <button type="button" id="btn-export-all-bib" class="btn-primary">📥 Tải tất cả (.bib)</button>
+          <button type="button" id="btn-export-all-ieee" class="btn-outline">Sao chép IEEE</button>
+          <button type="button" id="btn-export-all-bib" class="btn-primary">Tải tệp .bib</button>
         </div>
       </div>
       <div id="bookmarks-list" class="results-list"></div>
     </section>
 
-    <!-- Cột phải: Chi tiết bài báo, Phân tích AI, Trích dẫn & Đồ thị -->
     <aside class="right-panel" id="detail-panel">
       <div class="empty-state">
-        Chọn một bài báo ở danh sách bên trái để xem chi tiết, chạy Phân tích AI tô màu Abstract, xem Đồ thị Trích dẫn hoặc xuất BibTeX/IEEE.
+        Chọn một bài báo ở danh sách bên trái để đọc Abstract, phân tích cấu trúc tiếng Việt, xuất trích dẫn IEEE/BibTeX hoặc xem đồ thị trích dẫn.
       </div>
     </aside>
   </main>
+
+  <section id="debug-drawer" class="debug-drawer" hidden aria-label="Thông số kỹ thuật hệ thống">
+    <div class="debug-inner">
+      <div class="debug-metrics">
+        <span id="stat-cache">Cache Hit: --%</span>
+        <span id="stat-ai-budget">Ngân sách AI hôm nay: --/--</span>
+        <span id="stat-latency">Server-Timing: -- ms</span>
+      </div>
+      <button type="button" id="btn-open-ledger" class="btn-link">Xem sổ cái tài nguyên</button>
+    </div>
+  </section>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <p class="footer-note">
+        Dữ liệu bài báo từ <a href="https://openalex.org" target="_blank" rel="noopener noreferrer">OpenAlex</a>.
+        Địa chỉ IP chỉ được băm một chiều SHA-256 theo ngày để giới hạn lượt phân tích miễn phí; khóa API cá nhân chỉ lưu cục bộ trên trình duyệt của bạn.
+      </p>
+      <div class="footer-links">
+        <button type="button" id="btn-toggle-debug" class="btn-link">Chế độ kỹ thuật</button>
+      </div>
+    </div>
+  </footer>
+
+  <!-- BYOK Modal: Người dùng tự nhập Gemini API Key cá nhân -->
+  <div id="byok-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="byok-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="byok-title">Gemini API Key cá nhân (BYOK)</h2>
+        <button type="button" id="btn-close-byok" class="btn-icon" aria-label="Đóng">×</button>
+      </div>
+      <p class="modal-desc">
+        Mặc định hệ thống cung cấp lượt phân tích AI miễn phí hằng ngày từ máy chủ. Nếu muốn sử dụng không giới hạn bằng hạn mức riêng, bạn có thể nhập khóa Gemini API cá nhân từ Google AI Studio.
+      </p>
+      <label class="modal-label" for="byok-key-input">Gemini API Key</label>
+      <input
+        type="password"
+        id="byok-key-input"
+        class="modal-input"
+        placeholder="AIza..."
+        autocomplete="off"
+        spellcheck="false"
+      />
+      <p class="modal-privacy">
+        Khóa được lưu duy nhất trong <code>localStorage</code> trên trình duyệt này và gửi qua header <code>X-Gemini-Key</code>. Hệ thống không lưu khóa vào cơ sở dữ liệu hay nhật ký máy chủ.
+      </p>
+      <div id="byok-feedback" class="byok-feedback"></div>
+      <div class="modal-actions">
+        <button type="button" id="btn-clear-byok" class="btn-outline">Xóa khóa</button>
+        <button type="button" id="btn-save-byok" class="btn-primary">Lưu khóa</button>
+      </div>
+    </div>
+  </div>
 
   <script src="/app.js"></script>
 </body>

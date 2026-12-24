@@ -13,9 +13,10 @@ export function getClientIp(request) {
 }
 
 // 2. Băm một chiều địa chỉ IP bằng SHA-256 (Web Crypto API) kèm muối theo ngày để bảo vệ quyền riêng tư
-export async function hashClientIp(ip, dayKey) {
+export async function hashClientIp(ip, dayKey, salt = "") {
   const encoder = new TextEncoder();
-  const data = encoder.encode(`cloudscholar-salt:${dayKey}:${ip}`);
+  const effectiveSalt = (salt && String(salt).trim()) || "cloudscholar-salt";
+  const data = encoder.encode(`${effectiveSalt}:${dayKey}:${ip}`);
   const hashBuffer = await crypto.subtle.digest("SHA-256", data);
   const hashArray = Array.from(new Uint8Array(hashBuffer));
   return hashArray.map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 32);
@@ -33,7 +34,7 @@ export async function checkEdgeRateLimit(limiterBinding, key) {
 // 4. Kiểm tra và giữ chỗ ngân sách AI kép (Theo từng IP/ngày & Toàn hệ thống/ngày)
 export async function verifyAndConsumeAiBudget(env, clientIp) {
   const day = getTodayKey();
-  const ipHash = await hashClientIp(clientIp, day);
+  const ipHash = await hashClientIp(clientIp, day, env.IP_HASH_SALT);
   const dailyBudget = Number(env.DAILY_AI_BUDGET || 50);
   const perIpLimit = Number(env.PER_IP_DAILY_AI_LIMIT || 5);
 

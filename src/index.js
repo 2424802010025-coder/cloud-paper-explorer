@@ -172,7 +172,7 @@ async function handleAnalysisRequest(paperId, method, clientIp, env, ctx, timing
     .first();
 
   if (!paper) {
-    return errorResponse("paper_not_found", `Không tìm thấy bài báo ${paperId} trong D1.`, 404);
+    return errorResponse("paper_not_found", `Không tìm thấy bài báo ${paperId} trong cơ sở dữ liệu.`, 404);
   }
   if (!paper.abstract || paper.abstract.trim().length < 20) {
     return errorResponse("abstract_empty", "Bài báo này không có nội dung Abstract để phân tích.", 422);
@@ -189,7 +189,8 @@ async function handleAnalysisRequest(paperId, method, clientIp, env, ctx, timing
       analyzePaperWithFallback(env, paper)
     );
   } catch (err) {
-    return errorResponse(err.code || "ai_bad_output", `Phân tích AI thất bại: ${err.detail || err.message}`, 502);
+    console.error("AI analysis failed:", err?.code, err?.detail || err?.message);
+    return errorResponse(err.code || "ai_bad_output", "Phân tích AI tạm thời không khả dụng. Vui lòng thử lại sau.", 502);
   }
 
   const nowSec = Math.floor(Date.now() / 1000);
@@ -298,7 +299,7 @@ export default {
           return jsonResponse(result, 200, { "Server-Timing": timing.toHeaderString() });
         } catch (err) {
           if (err.message === "invalid_paper_id") return errorResponse("invalid_paper_id", "Mã bài báo không hợp lệ.", 400);
-          if (err.message === "paper_not_found") return errorResponse("paper_not_found", "Không tìm thấy bài báo gốc trong D1.", 404);
+          if (err.message === "paper_not_found") return errorResponse("paper_not_found", "Không tìm thấy bài báo gốc trong cơ sở dữ liệu.", 404);
           throw err;
         }
       }
@@ -354,7 +355,7 @@ export default {
           }
         } catch (err) {
           if (err.message === "invalid_paper_id") return errorResponse("invalid_paper_id", "Mã bài báo không hợp lệ.", 400);
-          if (err.message === "paper_not_found") return errorResponse("paper_not_found", "Bài báo chưa tồn tại trong D1.", 404);
+          if (err.message === "paper_not_found") return errorResponse("paper_not_found", "Bài báo chưa tồn tại trong cơ sở dữ liệu.", 404);
           if (err.message === "bookmark_limit_reached") {
             return errorResponse("bookmark_limit_reached", "Mỗi trình duyệt chỉ được lưu tối đa 50 bài báo yêu thích.", 429);
           }
@@ -400,7 +401,8 @@ export default {
 
       return errorResponse("not_found", `Không tìm thấy đường dẫn API: ${method} ${path}`, 404);
     } catch (err) {
-      return errorResponse("internal_error", err.message || "Lỗi hệ thống nội bộ", 500);
+      console.error("Unhandled API error:", err);
+      return errorResponse("internal_error", "Lỗi hệ thống nội bộ. Vui lòng thử lại sau.", 500);
     }
   },
 };
