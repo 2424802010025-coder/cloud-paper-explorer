@@ -506,23 +506,50 @@ async function renderCitationGraph(paperId) {
         {
           selector: "node",
           style: {
-            label: "data(label)",
-            "font-size": "10px",
+            label: (ele) => {
+              const role = ele.data("role");
+              const raw = String(ele.data("label") || "");
+              if (role === "root") return "Bài đang xem";
+              const year = ele.data("year") || "";
+              const words = raw.replace(/\(\d{4}\)/g, "").trim().split(/\s+/).slice(0, 3).join(" ");
+              return year ? `${words}\n(${year})` : words;
+            },
+            "font-size": "9px",
             "text-wrap": "wrap",
-            "text-max-width": "110px",
+            "text-max-width": "84px",
+            "text-valign": "bottom",
+            "text-margin-y": 4,
+            "text-background-color": "#ffffff",
+            "text-background-opacity": 0.9,
+            "text-background-padding": "2px",
+            "text-background-shape": "roundrectangle",
             "background-color": "#64748b",
-            color: "#111827",
-            width: 24,
-            height: 24,
+            "border-width": 1.5,
+            "border-color": "#ffffff",
+            color: "#1f2937",
+            width: 22,
+            height: 22,
           },
         },
         {
           selector: 'node[role = "root"]',
           style: {
             "background-color": "#1e3a5f",
-            width: 36,
-            height: 36,
+            "border-width": 2.5,
+            "border-color": "#ffffff",
+            width: 34,
+            height: 34,
+            "font-size": "10px",
             "font-weight": "bold",
+            color: "#1e3a5f",
+          },
+        },
+        {
+          selector: "node:selected",
+          style: {
+            "background-color": "#2563eb",
+            width: 28,
+            height: 28,
           },
         },
         {
@@ -532,6 +559,7 @@ async function renderCitationGraph(paperId) {
             "line-color": "#cbd5e1",
             "target-arrow-color": "#cbd5e1",
             "target-arrow-shape": "triangle",
+            "arrow-scale": 0.8,
             "curve-style": "bezier",
           },
         },
@@ -540,11 +568,14 @@ async function renderCitationGraph(paperId) {
         name: "concentric",
         concentric: (node) => (node.data("role") === "root" ? 2 : 1),
         levelWidth: () => 1,
-        padding: 25,
+        minNodeSpacing: 64,
+        spacingFactor: 1.5,
+        avoidOverlap: true,
+        padding: 36,
       },
     });
 
-    cy.on("tap", "node", (evt) => {
+    cy.on("tap mouseover", "node", (evt) => {
       const d = evt.target.data();
       const infoEl = document.getElementById("graph-node-info");
       if (infoEl) {
